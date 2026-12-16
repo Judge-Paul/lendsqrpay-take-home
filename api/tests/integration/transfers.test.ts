@@ -63,6 +63,29 @@ describe('POST /wallet/transfers', () => {
     expect(await walletBalance(sender.user.walletId)).toBe(1_000);
   });
 
+  it('does not create wallet drift when narration exceeds the ledger column', async () => {
+    const sender = await createUserWithWallet(20_000);
+    const receiver = await createUserWithWallet(0);
+
+    const res = await request(app)
+      .post('/wallet/transfers')
+      .set('Authorization', `Bearer ${sender.token}`)
+      .set('Idempotency-Key', 'transfer-test-rollback')
+      .send({
+        accountNumber: receiver.accountNumber,
+        amount: 5_000,
+        narration: 'x'.repeat(200),
+      });
+
+    expect(res.status).toBe(500);
+    expect(await walletBalance(sender.user.walletId)).toBe(20_000);
+    expect(await walletBalance(receiver.user.walletId)).toBe(0);
+    expect(await db('transfers').where({ sender_wallet_id: sender.user.walletId })).toHaveLength(0);
+    expect(
+      await db('ledger_entries').whereIn('wallet_id', [sender.user.walletId, receiver.user.walletId]),
+    ).toHaveLength(0);
+  });
+
   it('requires an Idempotency-Key header', async () => {
     const sender = await createUserWithWallet(5_000);
     const receiver = await createUserWithWallet(0);
