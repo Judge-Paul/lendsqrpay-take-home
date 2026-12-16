@@ -16,6 +16,7 @@
     "migrate:rollback": "tsx src/db/migrate.ts rollback",
     "migrate:prod": "node dist/db/migrate.js latest",
     "seed": "tsx src/db/seeds/run.ts",
+    "repair:lp-101": "tsx src/db/repairs/lp-101.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",

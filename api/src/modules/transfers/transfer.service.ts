@@ -54,7 +54,7 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
     const reference = generateReference('TRF');
     const balanceAfter = sender.balance - totalDebit;
 
-    await creditWallet(receiver.id, input.amount);
+    await creditWallet(receiver.id, input.amount, trx);
     await setWalletBalance(sender.id, balanceAfter, trx);
 
     await insertLedgerEntries(
