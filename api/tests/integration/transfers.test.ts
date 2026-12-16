@@ -63,6 +63,28 @@ describe('POST /wallet/transfers', () => {
     expect(await walletBalance(sender.user.walletId)).toBe(1_000);
   });
 
+  it('replays a stored business error for the same Idempotency-Key', async () => {
+    const sender = await createUserWithWallet(1_000);
+    const receiver = await createUserWithWallet(0);
+    const send = () =>
+      request(app)
+        .post('/wallet/transfers')
+        .set('Authorization', `Bearer ${sender.token}`)
+        .set('Idempotency-Key', 'transfer-test-0004')
+        .send({ accountNumber: receiver.accountNumber, amount: 1_000 });
+
+    const first = await send();
+    const second = await send();
+
+    expect(first.status).toBe(422);
+    expect(first.body.error.code).toBe('INSUFFICIENT_FUNDS');
+    expect(second.status).toBe(422);
+    expect(second.headers['idempotent-replayed']).toBe('true');
+    expect(second.body).toEqual(first.body);
+    expect(await walletBalance(sender.user.walletId)).toBe(1_000);
+    expect(await db('transfers').where({ sender_wallet_id: sender.user.walletId })).toHaveLength(0);
+  });
+
   it('does not create wallet drift when narration exceeds the ledger column', async () => {
     const sender = await createUserWithWallet(20_000);
     const receiver = await createUserWithWallet(0);
@@ -83,6 +105,9 @@ describe('POST /wallet/transfers', () => {
     expect(await db('transfers').where({ sender_wallet_id: sender.user.walletId })).toHaveLength(0);
     expect(
       await db('ledger_entries').whereIn('wallet_id', [sender.user.walletId, receiver.user.walletId]),
+    ).toHaveLength(0);
+    expect(
+      await db('idempotency_keys').where({ user_id: sender.user.id, idempotency_key: 'transfer-test-rollback' }),
     ).toHaveLength(0);
   });
 

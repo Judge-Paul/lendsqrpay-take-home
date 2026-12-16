@@ -184,6 +184,7 @@ export function buildDataset(now: Date, seed = 20250611): SeedDataset {
     at: number,
     key = randomKey(),
     fixedNarration?: string | null,
+    recordIdempotency = true,
   ) => {
     const fee = Math.min(Math.max(Math.round(kobo * 0.005), 1_000), 10_000);
     ensureFunds(from, kobo + fee, at);
@@ -209,14 +210,17 @@ export function buildDataset(now: Date, seed = 20250611): SeedDataset {
       created_at: new Date(at),
     });
     const body = { accountNumber: accountNumberFor(to), amount: kobo / 100, ...(narration ? { narration } : {}) };
-    idempotencyKeys.push({
-      user_id: from,
-      idempotency_key: key,
-      request_hash: createHash('sha256').update(JSON.stringify(body)).digest('hex'),
-      response_status: 201,
-      response_body: JSON.stringify({ data: { reference, amount: kobo / 100, fee: fee / 100 } }),
-      created_at: new Date(at + 150),
-    });
+    if (recordIdempotency) {
+      idempotencyKeys.push({
+        user_id: from,
+        idempotency_key: key,
+        request_hash: createHash('sha256').update(JSON.stringify(body)).digest('hex'),
+        response_status: 201,
+        response_body: JSON.stringify({ data: { reference, amount: kobo / 100, fee: fee / 100 } }),
+        created_at: new Date(at + 150),
+        completed_at: new Date(at + 150),
+      });
+    }
   };
 
   const createLoan = (options: {
@@ -429,7 +433,7 @@ export function buildDataset(now: Date, seed = 20250611): SeedDataset {
     const recipient = index === 0 ? 9_811 : rng.int(3, SEED_PLAN.users);
     fund(userId, kobo * 3, duplicateAt - 2 * DAY);
     transfer(userId, recipient, kobo, duplicateAt, duplicateKey, 'House rent');
-    transfer(userId, recipient, kobo, duplicateAt + 300 + index * 37, duplicateKey, 'House rent');
+    transfer(userId, recipient, kobo, duplicateAt + 300 + index * 37, duplicateKey, 'House rent', false);
   });
 
   const remaining = SEED_PLAN.ledgerRows - ledger.length;

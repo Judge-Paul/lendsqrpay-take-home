@@ -7,6 +7,8 @@ import { buildDataset } from './dataset';
 const SEED_PASSWORD = 'Password123!';
 const BATCH_SIZE = 1_000;
 const TABLES = [
+  'wallet_reconciliation_repairs',
+  'idempotency_key_duplicates',
   'idempotency_keys',
   'funding_events',
   'repayments',
