@@ -44,6 +44,68 @@ describe('wallet endpoints', () => {
     expect(res.body.meta).toEqual({ page: 1, limit: 10, total: 25, pages: 3 });
   });
 
+  it('does not expose another user’s transactions through walletId', async () => {
+    const attacker = await createUserWithWallet(0);
+    const victim = await createUserWithWallet(0);
+    const victimCounterparty = await createUserWithWallet(0);
+    await db('ledger_entries').insert([
+      {
+        wallet_id: victim.user.walletId,
+        direction: 'credit',
+        amount: 50_000,
+        category: 'transfer_in',
+        reference: 'VICTIM-SECRET-1',
+        counterparty_wallet_id: victimCounterparty.user.walletId,
+      },
+      {
+        wallet_id: victim.user.walletId,
+        direction: 'credit',
+        amount: 20_000,
+        category: 'funding',
+        reference: 'VICTIM-SECRET-2',
+      },
+      {
+        wallet_id: victim.user.walletId,
+        direction: 'debit',
+        amount: 10_000,
+        category: 'transfer_out',
+        reference: 'VICTIM-SECRET-3',
+        counterparty_wallet_id: victimCounterparty.user.walletId,
+      },
+      {
+        wallet_id: attacker.user.walletId,
+        direction: 'credit',
+        amount: 1_000,
+        category: 'funding',
+        reference: 'ATTACKER-OWN-1',
+      },
+      {
+        wallet_id: attacker.user.walletId,
+        direction: 'credit',
+        amount: 2_000,
+        category: 'funding',
+        reference: 'ATTACKER-OWN-2',
+      },
+    ]);
+
+    const res = await request(app)
+      .get(`/wallet/transactions?walletId=${victim.user.walletId}&limit=100`)
+      .set('Authorization', `Bearer ${attacker.token}`);
+
+    expect([200, 403, 404]).toContain(res.status);
+    const responseText = JSON.stringify(res.body);
+    expect(responseText).not.toContain('VICTIM-SECRET');
+    expect(responseText).not.toContain(victimCounterparty.accountNumber);
+
+    if (res.status === 200) {
+      expect(res.body.data.map((item: { reference: string }) => item.reference).sort()).toEqual([
+        'ATTACKER-OWN-1',
+        'ATTACKER-OWN-2',
+      ]);
+      expect(res.body.meta.total).toBe(2);
+    }
+  });
+
   it('rejects requests without a token', async () => {
     const res = await request(app).get('/wallet/transactions');
     expect(res.status).toBe(401);
