@@ -41,20 +41,28 @@ export function buildRepaymentSchedule({
   tenureMonths: number;
   startDate: Date;
 }): Instalment[] {
-  const totalKobo = toKobo(principal) + toKobo(interest);
-  const instalmentKobo = Math.round(totalKobo / tenureMonths);
-  const principalKobo = Math.round(toKobo(principal) / tenureMonths);
+  const principalKobo = toKobo(principal);
+  const interestKobo = toKobo(interest);
+  const principalBase = Math.floor(principalKobo / tenureMonths);
+  const principalRemainder = principalKobo % tenureMonths;
+  const interestBase = Math.floor(interestKobo / tenureMonths);
+  const interestRemainder = interestKobo % tenureMonths;
 
-  return Array.from({ length: tenureMonths }, (_, index) => ({
-    number: index + 1,
-    dueDate: toDateString(addMonths(startDate, index + 1)),
-    principal: fromKobo(principalKobo),
-    interest: fromKobo(instalmentKobo - principalKobo),
-    amount: fromKobo(instalmentKobo),
-    amountPaid: 0,
-    status: 'pending' as const,
-    paidAt: null,
-  }));
+  return Array.from({ length: tenureMonths }, (_, index) => {
+    const principalPart = principalBase + (index < principalRemainder ? 1 : 0);
+    const interestPart = interestBase + (index < interestRemainder ? 1 : 0);
+
+    return {
+      number: index + 1,
+      dueDate: toDateString(addMonths(startDate, index + 1)),
+      principal: fromKobo(principalPart),
+      interest: fromKobo(interestPart),
+      amount: fromKobo(principalPart + interestPart),
+      amountPaid: 0,
+      status: 'pending' as const,
+      paidAt: null,
+    };
+  });
 }
 
 export function outstandingOnSchedule(schedule: Instalment[]): number {

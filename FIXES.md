@@ -126,3 +126,27 @@ The decision options are:
 - **Escalate:** have the responsible finance/risk authority decide per borrower, with an audit record.
 
 I would provide per-user evidence (loan references, disbursement ledger rows, wallet balance, repayments) and only run a repair after that authority approves the treatment. No seeded or production loan rows were changed.
+
+## LP-103 — Instalments do not add up to the total repayable
+
+**Status:** the rounding defect is confirmed in the schedule data, but we cannot confirm it is the borrower’s specific report without their loan reference or screenshot.
+
+### Root cause
+
+The schedule rounded one instalment figure and repeated it for every month. Principal was rounded separately. When the total did not divide evenly by the tenure, the rounded parts lost or gained kobo, so the instalments did not sum to `total_repayable`.
+
+The database confirms the shape: across 6,906 loans, every schedule has identical per-row amount, principal, and interest. Of those, 1,488 differ from `total_repayable` by ±0.01 or ±0.02. That is rounding by construction, not arbitrary corruption.
+
+### Why this fix and not the obvious alternative
+
+Allocate principal and interest in whole kobo: give each instalment the base share, then distribute the remainder kobo across the earliest instalments. This keeps every sum exact. Changing `total_repayable` to match the rounded instalments was rejected because it changes the loan contract; adjusting only the last instalment was rejected because it creates an arbitrary balloon or shortfall.
+
+Convention note: interest and `total_repayable` are still rounded half-up to kobo at loan creation. The schedule split is exact integer-kobo apportionment, not independent half-up rounding per row, because independent rounding is what loses kobo. If the convention requires literal per-row half-up, one row must absorb the difference and that exception must be documented.
+
+### Data corrupted by this
+
+Existing loan schedules can be off by kobo. In the local seed, 1,488 loans have a schedule sum different from `total_repayable`, and 327 closed loans have `amount_paid` inconsistent with the schedule’s paid sum. The visible symptom matches the ticket: the instalments do not add up to the total shown. Production extent is unknown, and repayment allocation may leave a residual kobo on otherwise repaid loans.
+
+### How I would fix affected data
+
+**Not repaired.** Rebuilding historical schedules needs a policy decision because paid/partially paid instalments must be preserved. The safe approach is to detect every loan whose schedule sum differs from `total_repayable`, recompute the correct schedule, reconcile already paid amounts, and adjust only unpaid instalments with an audit record. Fully paid loans need a separate check against `amount_paid`/`total_repayable`. Escalate if the paid amounts cannot be reconciled. No loan or schedule rows were changed.
