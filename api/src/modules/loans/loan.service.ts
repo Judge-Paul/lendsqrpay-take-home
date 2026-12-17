@@ -32,61 +32,73 @@ export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanI
     throw new ForbiddenError('We are unable to offer you a loan at this time');
   }
 
-  const loanId = await db.transaction(async (trx) => {
-    const openLoan = await trx<LoanRow>('loans')
-      .where('user_id', user.id)
-      .whereIn('status', ['active', 'overdue'])
-      .first('id');
-    if (openLoan) {
-      throw new ConflictError('ACTIVE_LOAN_EXISTS', 'You already have a loan that is not fully repaid');
-    }
+  const existingLoan = await db<LoanRow>('loans')
+    .where('user_id', user.id)
+    .whereIn('status', ['active', 'overdue'])
+    .first('id');
+  if (existingLoan) {
+    throw new ConflictError('ACTIVE_LOAN_EXISTS', 'You already have a loan that is not fully repaid');
+  }
 
-    const wallet = await lockWalletById(user.walletId, trx);
-    if (!wallet || wallet.status !== 'active') {
-      throw new BusinessRuleError('WALLET_UNAVAILABLE', 'Your wallet cannot receive a disbursement right now');
-    }
+  const loanId = await db.transaction(
+    async (trx) => {
+      const wallet = await lockWalletById(user.walletId, trx);
+      if (!wallet || wallet.status !== 'active') {
+        throw new BusinessRuleError('WALLET_UNAVAILABLE', 'Your wallet cannot receive a disbursement right now');
+      }
 
-    const disbursedAt = clock.now();
-    const terms = buildLoanTerms({
-      principal: input.principal,
-      tenureMonths: input.tenureMonths,
-      monthlyInterestRate: config.loans.monthlyInterestRate,
-      startDate: disbursedAt,
-    });
-    const reference = generateReference('LN');
+      const openLoan = await trx<LoanRow>('loans')
+        .where('user_id', user.id)
+        .whereIn('status', ['active', 'overdue'])
+        .forUpdate()
+        .first('id');
+      if (openLoan) {
+        throw new ConflictError('ACTIVE_LOAN_EXISTS', 'You already have a loan that is not fully repaid');
+      }
 
-    const [id] = await trx('loans').insert({
-      reference,
-      user_id: user.id,
-      wallet_id: wallet.id,
-      principal: terms.principal,
-      interest_rate: terms.interestRate,
-      interest: terms.interest,
-      total_repayable: terms.totalRepayable,
-      tenure_months: input.tenureMonths,
-      status: 'active',
-      schedule: JSON.stringify(terms.schedule),
-      next_due_date: nextDueDate(terms.schedule),
-      disbursed_at: disbursedAt,
-    });
+      const disbursedAt = clock.now();
+      const terms = buildLoanTerms({
+        principal: input.principal,
+        tenureMonths: input.tenureMonths,
+        monthlyInterestRate: config.loans.monthlyInterestRate,
+        startDate: disbursedAt,
+      });
+      const reference = generateReference('LN');
 
-    await creditWallet(wallet.id, roundMoney(terms.principal), trx);
-    await insertLedgerEntries(
-      [
-        {
-          wallet_id: wallet.id,
-          direction: 'credit',
-          amount: roundMoney(terms.principal),
-          category: 'loan_disbursement',
-          reference,
-          narration: `Loan ${reference} disbursement`,
-        },
-      ],
-      trx,
-    );
+      const [id] = await trx('loans').insert({
+        reference,
+        user_id: user.id,
+        wallet_id: wallet.id,
+        principal: terms.principal,
+        interest_rate: terms.interestRate,
+        interest: terms.interest,
+        total_repayable: terms.totalRepayable,
+        tenure_months: input.tenureMonths,
+        status: 'active',
+        schedule: JSON.stringify(terms.schedule),
+        next_due_date: nextDueDate(terms.schedule),
+        disbursed_at: disbursedAt,
+      });
 
-    return Number(id);
-  });
+      await creditWallet(wallet.id, roundMoney(terms.principal), trx);
+      await insertLedgerEntries(
+        [
+          {
+            wallet_id: wallet.id,
+            direction: 'credit',
+            amount: roundMoney(terms.principal),
+            category: 'loan_disbursement',
+            reference,
+            narration: `Loan ${reference} disbursement`,
+          },
+        ],
+        trx,
+      );
+
+      return Number(id);
+    },
+    { isolationLevel: 'read committed' },
+  );
 
   return getLoan(user, loanId);
 }

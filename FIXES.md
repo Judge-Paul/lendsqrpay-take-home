@@ -90,3 +90,39 @@ No corruption in the reproduced deadlock: InnoDB rolled back the victim transact
 ### How I would fix affected data
 
 No repair is needed for rolled-back victims. If production logs show a 500 after commit, reconcile `repayments` against ledger entries and wallet balances by reference, then reverse any duplicate repayment with compensating ledger entries and an audit record. Confirm the 08:00 logs show `1213`/`1205` before attributing the ticket to this cause.
+
+## LP-108 — Borrower has two active loans
+
+### Root cause
+
+`applyForLoan` checked for an open loan before locking the user’s wallet, and did not recheck after the lock. Two overlapping applications both saw no open loan; the wallet lock only made the inserts take turns. There is no database rule enforcing “one open loan per user,” and the loan endpoint has no idempotency key. The web form also leaves submit enabled while pending.
+
+### Why this fix and not the obvious alternative
+
+Keep the pre-check for the normal 409 response, then lock the wallet and re-check with a `FOR UPDATE` current read inside a `READ COMMITTED` transaction. The current read defeats the old `REPEATABLE READ` snapshot; `READ COMMITTED` avoids gap-lock deadlocks from the re-check. Disabling the button alone does not fix retries, multiple tabs, or multiple API instances. A generated-column unique index is stronger but was deferred because existing duplicate loans need a finance repair policy first.
+
+### Data corrupted by this
+
+Local seed: four users have two open loans each — 4127 and 9154 (active), 16630 and 29871 (overdue). Each duplicate loan also disbursed principal into the wallet and added a disbursement ledger row, so the wallet may be over-credited and the borrower may owe interest twice. Production extent is unknown.
+
+### How I would fix affected data
+
+**Not repaired.** Software engineering can detect the duplicates and build an audited repair tool, but it cannot decide whether to take money from a borrower, leave an extra loan in place, or write off interest. That needs Finance/Risk/Collections (and Compliance if a customer is contacted or a debt is adjusted).
+
+Detection:
+
+```sql
+SELECT user_id, COUNT(*) AS open_loans
+FROM loans
+WHERE status IN ('active','overdue')
+GROUP BY user_id
+HAVING COUNT(*) > 1;
+```
+
+The decision options are:
+
+- **Reverse/debit:** recover the duplicate disbursement, reverse its ledger entries, close the extra loan, and recalculate interest/repayments. Risk: the borrower may have spent the money.
+- **Leave:** keep the funds and extra loan, but the policy violation and possible double interest remain.
+- **Escalate:** have the responsible finance/risk authority decide per borrower, with an audit record.
+
+I would provide per-user evidence (loan references, disbursement ledger rows, wallet balance, repayments) and only run a repair after that authority approves the treatment. No seeded or production loan rows were changed.
