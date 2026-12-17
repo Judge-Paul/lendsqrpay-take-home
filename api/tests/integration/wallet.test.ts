@@ -106,6 +106,16 @@ describe('wallet endpoints', () => {
     }
   });
 
+  it('rejects a sort value that is not asc or desc', async () => {
+    const owner = await createUserWithWallet(0);
+
+    const res = await request(app)
+      .get(`/wallet/transactions?sort=${encodeURIComponent('desc,(select 1)')}`)
+      .set('Authorization', `Bearer ${owner.token}`);
+
+    expect(res.status).toBe(422);
+  });
+
   it('rejects requests without a token', async () => {
     const res = await request(app).get('/wallet/transactions');
     expect(res.status).toBe(401);

@@ -2,10 +2,6 @@
 
 ## LP-101 — Wallets are NGN 18,450.00 higher than the ledger
 
-### Symptom
-
-The sum of wallet balances is NGN 18,450.00 higher than the sum of the ledger.
-
 ### Detection SQL
 
 ```sql
@@ -27,44 +23,52 @@ Result: 9 wallets, total NGN 18,450.00: 1864 +2,500; 4569 +3,000; 7128 +5,000; 1
 
 `createTransfer` credited the receiver through `creditWallet(receiver.id, input.amount)` without the transaction handle. The credit auto-committed on a separate connection, so a later ledger failure rolled back the sender, ledger, and transfer but not the receiver. The trigger was a 200-character narration accepted by validation but rejected by the `VARCHAR(140)` ledger and transfer columns.
 
-### How I would fix
+### Why this fix and not the obvious alternative
 
-Pass the existing transaction into the receiver credit:
+Passing `trx` into the receiver credit keeps it inside the same transaction, so it commits or rolls back with the transfer. Compensating in an error handler leaves a crash window between the credit and compensation; a reconciliation job alone detects drift but does not prevent it.
 
-```ts
-await creditWallet(receiver.id, input.amount, trx);
-```
+### Data corrupted by this
 
-The repair script `api/src/db/repairs/lp-101.ts` sets each reviewed wallet to its ledger sum inside a transaction and writes before/after values to `wallet_reconciliation_repairs`; run it with `make repair-lp-101`. Applied locally: 9 wallets repaired, NGN 18,450.00 removed, 0 drift wallets.
+Known local fixture: 9 wallets are NGN 18,450.00 above their ledger sums. Seven had no ledger activity; wallet 14144 had 1,500.00 unsupported; wallet 18633 had 1,200.00 unsupported. Production extent and historical cause are unknown; the seed injects this drift directly, so it is not proof of production causation.
 
-### Alternative considered
+### How I would fix affected data
 
-Compensating for the receiver credit in an error handler leaves a crash window between the credit and compensation. A reconciliation job alone detects drift but does not prevent it being created.
-
-### Data repair
-
-Review found no funding source for any of the extra 18,450.00: seven wallets had no ledger activity; wallet 14144 had 1,500.00 unsupported; wallet 18633 had 1,200.00 unsupported. Because the ledger is the source of truth, balances were reduced rather than inventing ledger credits.
+Review each wallet first; no funding source existed for the extra balance. Because the ledger is the source of truth, reduce each balance to its ledger sum rather than inventing ledger credits. `api/src/db/repairs/lp-101.ts` does this transactionally and writes before/after values to `wallet_reconciliation_repairs`; run it with `make repair-lp-101`. Applied locally: 9 wallets repaired, NGN 18,450.00 removed, 0 drift wallets. For production: back up, re-run detection, review, then run the same script.
 
 ## LP-102 — Transfer debited twice on retry
-
-### Symptom
-
-Borrower: “I tapped transfer twice on bad network and was debited twice.”
 
 ### Root cause
 
 The route checked the `Idempotency-Key`, ran the transfer, then stored the response as separate operations; `idempotency_keys` had no unique constraint. Overlapping same-key requests could all pass the check and debit twice. The sender wallet lock serialized them but did not deduplicate them. A crash between the transfer commit and response store caused the same result.
 
-### How I would fix
+### Why this fix and not the obvious alternative
 
 Claim and complete the idempotency row inside the transfer transaction, backed by a unique `(user_id, idempotency_key)` index. Redis `SET NX` only provides the fast `409 IDEMPOTENCY_REQUEST_IN_PROGRESS`; business 4xx responses are stored through a savepoint, 5xx rolls back, and completed rows are recycled after 24 hours.
 
-### Alternative considered
-
 Rejected: disabling the submit button only (does not cover retries, remounts, other clients, or multiple API instances); a Redis-only lock (TTL expiry, eviction, or failover can lose it); a unique index alone (the second transfer can commit before its duplicate response insert fails with a 500).
 
-### Data repair
+### Data corrupted by this
 
-Production extent is unknown and must be measured. The local seed has 12 duplicate transfer pairs: 1,125,000.00 duplicate amounts plus 1,200.00 fees = **1,126,200.00 duplicate debits**; all 12 local receivers currently cover the reversal.
+The local seed has 12 duplicate transfer pairs: 1,125,000.00 duplicate amounts plus 1,200.00 fees = **1,126,200.00 duplicate debits**; all 12 local receivers currently cover the reversal.
 
-Identify real pairs from duplicate `(user_id, idempotency_key)` rows plus matching transfer and ledger evidence. Repair each verified pair in its own transaction: lock sender and receiver wallets in ID order, reverse the duplicate transfer’s actual ledger entries, credit sender `amount + fee`, debit receiver `amount`, mark the duplicate transfer failed, archive the duplicate idempotency row, and write an audit record. Abort and escalate on ambiguity or if the receiver cannot cover the debit.
+### How I would fix affected data
+
+Identify real pairs from duplicate `(user_id, idempotency_key)` rows plus matching transfer and ledger evidence. Repair each verified pair in its own transaction: lock sender and receiver wallets in ID order, reverse the duplicate transfer’s actual ledger entries, credit sender `amount + fee`, debit receiver `amount`, mark the duplicate transfer failed, archive the duplicate idempotency row, and write an audit record. Abort and escalate on ambiguity or if the receiver cannot cover the debit. Then add the unique index and update the seed.
+
+## LP-106 — Transaction history accessible across accounts
+
+### Root cause
+
+`GET /wallet/transactions` accepted an optional `walletId` and used it directly (`query.walletId ?? user.walletId`) without checking ownership. Any signed-in user could read another wallet’s ledger, including counterparty names and account numbers. The same endpoint also interpolated `sort` into `ORDER BY`, allowing SQL injection.
+
+### Why this fix and not the obvious alternative
+
+Reject a `walletId` that differs from the token’s wallet with `404 Wallet not found`, then always read `user.walletId`. Ignoring `walletId` is safe but hides misuse; `403` is explicit but confirms the wallet exists; `404` matches the existing loan/repayment ownership pattern and avoids an existence oracle. For `sort`, escaping was rejected in favour of whitelisting `asc`/`desc` and using Knex `orderBy`.
+
+### Data corrupted by this
+
+None: the endpoint is read-only. The real risk is disclosure of another user’s transaction history and counterparty PII. Production exposure extent is unknown.
+
+### How I would fix affected data
+
+There is no database corruption to repair. Review access logs for requests where `walletId` differed from the caller’s wallet, and follow the disclosure/notification policy if any are found. Check slow-query logs for `sort` abuse; that injection can cause delay or denial of service but cannot write business-table data through this endpoint.

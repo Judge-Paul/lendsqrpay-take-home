@@ -34,13 +34,14 @@ export interface LedgerPageQuery {
   walletId: number;
   page: number;
   limit: number;
-  sort: string;
+  sort: 'asc' | 'desc';
 }
 
 export async function listLedgerEntries({ walletId, page, limit, sort }: LedgerPageQuery) {
   const rows = await db<LedgerEntryRow>('ledger_entries as le')
     .where('le.wallet_id', walletId)
-    .orderByRaw(`le.created_at ${sort}, le.id ${sort}`)
+    .orderBy('le.created_at', sort)
+    .orderBy('le.id', sort)
     .limit(limit)
     .offset((page - 1) * limit)
     .select(
