@@ -32,6 +32,15 @@ describe('buildLoanTerms', () => {
     expect(terms.schedule[0]?.dueDate).toBe('2025-02-28');
     expect(terms.schedule[1]?.dueDate).toBe('2025-03-31');
   });
+
+  it('distributes rounding remainders so the schedule adds up exactly', () => {
+    const terms = buildLoanTerms({ principal: 100_000, tenureMonths: 3, monthlyInterestRate: 0.05, startDate });
+    const sumKobo = (values: number[]) => values.reduce((total, value) => total + Math.round(value * 100), 0);
+
+    expect(sumKobo(terms.schedule.map((instalment) => instalment.amount))).toBe(Math.round(terms.totalRepayable * 100));
+    expect(sumKobo(terms.schedule.map((instalment) => instalment.principal))).toBe(Math.round(terms.principal * 100));
+    expect(sumKobo(terms.schedule.map((instalment) => instalment.interest))).toBe(Math.round(terms.interest * 100));
+  });
 });
 
 describe('allocateRepayment', () => {
