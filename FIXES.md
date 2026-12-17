@@ -150,3 +150,23 @@ Existing loan schedules can be off by kobo. In the local seed, 1,488 loans have 
 ### How I would fix affected data
 
 **Not repaired.** Rebuilding historical schedules needs a policy decision because paid/partially paid instalments must be preserved. The safe approach is to detect every loan whose schedule sum differs from `total_repayable`, recompute the correct schedule, reconcile already paid amounts, and adjust only unpaid instalments with an audit record. Fully paid loans need a separate check against `amount_paid`/`total_repayable`. Escalate if the paid amounts cannot be reconciled. No loan or schedule rows were changed.
+
+## LP-107 — Dashboard shows old loan data after repayment
+
+### Root cause
+
+`useLoan` cached every loan under the same query key, `['loan']`, without the loan ID. Navigating between loans could reuse the previous loan’s detail. `useRepayLoan` also had no success handler, so a repayment did not refresh the loan, wallet, loan list, or transaction queries. `staleTime: 0` schedules a refetch, but the stale cached object can render first.
+
+### Why this fix and not the obvious alternative
+
+Key the loan query by ID (`['loan', loanId]`) so different loans cannot share a cache entry. After a repayment, write the returned loan into the cache and invalidate the loan, loan list, wallet, and transaction queries. Relying on a hard refresh or only lowering `staleTime` was rejected because it leaves the wrong cached data visible.
+
+### Data corrupted by this
+
+No persisted data is corrupted. The client cache can briefly show another loan’s details or an old balance after a repayment. This is a display/cache defect, not a database repair.
+
+### How I would fix affected data
+
+No database repair. Client caches are ephemeral: keying by loan ID and invalidating after mutations makes the next render/fetch use fresh data. Users may need to reload once to clear caches created by the old code.
+
+Adjacent cache risks not fixed here: `['wallet']`, `['loans']`, and `['transactions', page, limit]` do not include the user/wallet ID, and sign-in does not clear old query data. Sign-out does clear the cache. These are separate cross-account cache concerns.
