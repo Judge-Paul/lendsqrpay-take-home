@@ -72,3 +72,21 @@ None: the endpoint is read-only. The real risk is disclosure of another user’s
 ### How I would fix affected data
 
 There is no database corruption to repair. Review access logs for requests where `walletId` differed from the caller’s wallet, and follow the disclosure/notification policy if any are found. Check slow-query logs for `sort` abuse; that injection can cause delay or denial of service but cannot write business-table data through this endpoint.
+
+## LP-110 — Morning repayments fail with 500
+
+### Root cause
+
+Lock-order inversion. Manual repayment locked the loan first, then the wallet; salary funding locked the wallet first, then the overdue loan for auto-collection. During the 08:00 funding burst, the two transactions could deadlock. InnoDB rolled one back, the API returned a generic 500, and a retry succeeded once the contention cleared.
+
+### Why this fix and not the obvious alternative
+
+Make lock order consistent: lock the borrower’s wallet first, then the loan, and verify `loan.wallet_id === wallet.id`. Adding only retries would hide the inversion; moving auto-collect out of the webhook would shorten the transaction but leave the wallet→loan path in place; mapping the error to 409/503 would improve the response without removing the deadlock.
+
+### Data corrupted by this
+
+No corruption in the reproduced deadlock: InnoDB rolled back the victim transaction completely. A 500 after a successful commit could let a retry repay twice, but that is a separate idempotency risk and was not observed here. Production extent is unknown.
+
+### How I would fix affected data
+
+No repair is needed for rolled-back victims. If production logs show a 500 after commit, reconcile `repayments` against ledger entries and wallet balances by reference, then reverse any duplicate repayment with compensating ledger entries and an audit record. Confirm the 08:00 logs show `1213`/`1205` before attributing the ticket to this cause.

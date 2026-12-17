@@ -62,8 +62,13 @@ export async function settleLoan(
 
 export async function repayLoan(user: AuthenticatedUser, loanId: number, input: RepaymentInput) {
   return db.transaction(async (trx) => {
+    const wallet = await lockWalletById(user.walletId, trx);
+    if (!wallet) {
+      throw new NotFoundError('Wallet');
+    }
+
     const loan = await trx<LoanRow>('loans').where({ id: loanId, user_id: user.id }).forUpdate().first();
-    if (!loan) {
+    if (!loan || loan.wallet_id !== wallet.id) {
       throw new NotFoundError('Loan');
     }
     if (loan.status === 'closed') {
@@ -75,10 +80,6 @@ export async function repayLoan(user: AuthenticatedUser, loanId: number, input: 
       throw new BusinessRuleError('OVERPAYMENT', `You only owe NGN ${outstanding.toFixed(2)} on this loan`);
     }
 
-    const wallet = await lockWalletById(loan.wallet_id, trx);
-    if (!wallet) {
-      throw new NotFoundError('Wallet');
-    }
     if (wallet.balance < input.amount) {
       throw new BusinessRuleError('INSUFFICIENT_FUNDS', 'Your wallet balance is too low for this repayment');
     }
