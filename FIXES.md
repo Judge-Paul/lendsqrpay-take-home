@@ -129,7 +129,7 @@ I would provide per-user evidence (loan references, disbursement ledger rows, wa
 
 ## LP-103 — Instalments do not add up to the total repayable
 
-**Status:** the rounding defect is confirmed in the schedule data, but we cannot confirm it is the borrower’s specific report without their loan reference or screenshot.
+**Status:** the rounding defect is confirmed in the schedule data, but I cannot confirm it is the borrower’s specific report without their loan reference or screenshot.
 
 ### Root cause
 
@@ -206,3 +206,23 @@ No persisted data corruption. A stale cached allow could cause a wrong lending/o
 ### How I would fix affected data
 
 No database repair. Restart or recycle API instances to clear the stale in-memory cache. If logs show an identity was allowed from a cached result older than one hour, review the affected signup/lending decisions with Compliance; do not silently rewrite user records. The bounded TTL cache prevents recurrence.
+
+## LP-105 — Transaction history is slow for older accounts
+
+**Status:** I believe the composite index could speed this endpoint up, but I do not know whether it explains the reported 4–9 seconds. I do not have enough production-scale data or query plans to test it properly.
+
+### Root cause
+
+`ledger_entries` had no index beginning with `wallet_id`. Listing one wallet’s history filtered by wallet, sorted by date, and paginated without an index; the count query also scanned the whole table. Cost therefore grew with the whole table, and deep pages paid a large offset. Each returned row also triggered a separate counterparty lookup.
+
+### Why this fix and not the obvious alternative
+
+Add `(wallet_id, created_at, id)`: the wallet filter, the sort order, and the count’s wallet prefix all use it. Caching responses was rejected because it hides the scan and introduces stale data; batching counterparties alone would not remove the scan or sort; keyset pagination would help deep pages but the public contract is page/limit.
+
+### Data corrupted by this
+
+None. No rows are wrong; the endpoint is just too slow. The N+1 counterparty lookups remain a smaller secondary cost.
+
+### How I would fix affected data
+
+No data repair. Apply the index migration and verify the query plan. On a large production table, confirm online DDL (`LOCK=NONE`) or use an online schema-change tool. Batching the counterparty lookups can be a follow-up.
