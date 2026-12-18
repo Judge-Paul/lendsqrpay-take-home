@@ -170,3 +170,21 @@ No persisted data is corrupted. The client cache can briefly show another loanâ€
 No database repair. Client caches are ephemeral: keying by loan ID and invalidating after mutations makes the next render/fetch use fresh data. Users may need to reload once to clear caches created by the old code.
 
 Adjacent cache risks not fixed here: `['wallet']`, `['loans']`, and `['transactions', page, limit]` do not include the user/wallet ID, and sign-in does not clear old query data. Sign-out does clear the cache. These are separate cross-account cache concerns.
+
+## LP-104 â€” Lagos borrowers marked overdue on their due date
+
+### Root cause
+
+A due date is a deadline for the whole day. A loan due on June 10 should stay current through June 10 and become overdue on June 11. The old logic treated June 10 as already finished when the day began, so borrowers were marked overdue on their due date. The day boundary is the Lagos business day.
+
+### Why this fix and not the obvious alternative
+
+Use one full-day rule everywhere: the overdue job, the overdue badge, auto-collection, and repayment status. The overdue job now uses the application clock instead of the database clock, so staging time controls and boundary tests work. I did not change the stored due dates or the global date-generation helpers.
+
+### Data corrupted by this
+
+No money or ledger corruption. Some loans can be marked `overdue` up to a day early, which may trigger collections or notifications, and repayment status can flip at the wrong moment. Production extent is unknown.
+
+### How I would fix affected data
+
+**Not repaired.** Recomputing status is a collections decision: a report can list overdue loans whose due date has not passed, but automatically flipping them back to `active` could interfere with collection work or hide a real delinquency. Ops/Collections should review the report; any reversal should be audited. No loan rows were changed.
