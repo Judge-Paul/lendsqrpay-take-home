@@ -188,3 +188,21 @@ No money or ledger corruption. Some loans can be marked `overdue` up to a day ea
 ### How I would fix affected data
 
 **Not repaired.** Recomputing status is a collections decision: a report can list overdue loans whose due date has not passed, but automatically flipping them back to `active` could interfere with collection work or hide a real delinquency. Ops/Collections should review the report; any reversal should be audited. No loan rows were changed.
+
+## LP-109 — Signup hangs when Karma is slow
+
+### Root cause
+
+The Karma client had no timeout and no cancellation. Signup waited for both the email and phone checks, so a hanging Karma service kept the request and its upstream sockets in memory indefinitely. The in-memory Karma cache also had no expiry or size limit, and it cached “not blacklisted” forever, which can allow an identity that is blacklisted later. The reported 30 seconds is likely a caller/proxy timeout; the API itself had no deadline.
+
+### Why this fix and not the obvious alternative
+
+Add a configured Karma timeout, abort the request on timeout or on a sibling failure, fail closed with `503 KARMA_UNAVAILABLE`, and use a bounded one-hour cache. A timeout alone would leave the stale-allow cache; a cache alone would leave the hang; skipping Karma during an outage would violate the blacklist rule. A Redis lock does not cancel an upstream HTTP request.
+
+### Data corrupted by this
+
+No persisted data corruption. A stale cached allow could cause a wrong lending/onboarding decision, and hung requests consume process memory until they end. The cache is in-memory, so a restart clears it. Production extent is unknown.
+
+### How I would fix affected data
+
+No database repair. Restart or recycle API instances to clear the stale in-memory cache. If logs show an identity was allowed from a cached result older than one hour, review the affected signup/lending decisions with Compliance; do not silently rewrite user records. The bounded TTL cache prevents recurrence.

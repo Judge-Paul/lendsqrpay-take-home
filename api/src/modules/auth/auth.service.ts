@@ -24,7 +24,14 @@ export async function signup(input: SignupInput): Promise<SessionPayload> {
     throw new ConflictError('USER_EXISTS', 'An account with this email or phone already exists');
   }
 
-  const [byEmail, byPhone] = await Promise.all([checkKarma(input.email), checkKarma(input.phone)]);
+  const karmaController = new AbortController();
+  const [byEmail, byPhone] = await Promise.all([
+    checkKarma(input.email, karmaController.signal),
+    checkKarma(input.phone, karmaController.signal),
+  ]).catch((error) => {
+    karmaController.abort();
+    throw error;
+  });
   if (byEmail.blacklisted || byPhone.blacklisted) {
     logger.warn({ email: input.email }, 'signup rejected by karma check');
     throw new ForbiddenError('We are unable to onboard you at this time');
