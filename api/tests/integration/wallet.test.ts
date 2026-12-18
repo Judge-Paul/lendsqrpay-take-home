@@ -116,6 +116,26 @@ describe('wallet endpoints', () => {
     expect(res.status).toBe(422);
   });
 
+  it('has a ledger index covering wallet transaction history', async () => {
+    const [rows] = (await db.raw('SHOW INDEX FROM ledger_entries')) as [
+      Array<{ Key_name: string; Seq_in_index: number; Column_name: string }>,
+      unknown,
+    ];
+    const indexes = new Map<string, Array<{ seq: number; column: string }>>();
+    for (const row of rows) {
+      const columns = indexes.get(row.Key_name) ?? [];
+      columns.push({ seq: row.Seq_in_index, column: row.Column_name });
+      indexes.set(row.Key_name, columns);
+    }
+
+    const coversWalletHistory = [...indexes.values()].some((columns) => {
+      const ordered = columns.sort((a, b) => a.seq - b.seq).map((column) => column.column);
+      return ordered[0] === 'wallet_id' && ordered.includes('created_at');
+    });
+
+    expect(coversWalletHistory).toBe(true);
+  });
+
   it('rejects requests without a token', async () => {
     const res = await request(app).get('/wallet/transactions');
     expect(res.status).toBe(401);
