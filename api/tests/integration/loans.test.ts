@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import { createApp } from '../../src/app';
 import { db } from '../../src/db/knex';
 import { markOverdueLoans } from '../../src/jobs/mark-overdue-loans';
+import { clock } from '../../src/lib/clock';
 import { closeConnections, createUserWithWallet, resetDatabase, walletBalance } from '../helpers/factories';
 
 vi.mock('../../src/integrations/adjutor/karma.client', () => ({
@@ -93,6 +94,28 @@ describe('loans', () => {
 
     const row = await db('loans').where({ id: loan.body.data.id }).first();
     expect(row.status).toBe('overdue');
+  });
+
+  it('does not mark a loan overdue until the Lagos due day ends', async () => {
+    const borrower = await createUserWithWallet(0);
+    const loan = await request(app)
+      .post('/loans')
+      .set('Authorization', `Bearer ${borrower.token}`)
+      .send({ principal: 20_000, tenureMonths: 1 });
+    const loanId = loan.body.data.id as number;
+    await db('loans').where({ id: loanId }).update({ next_due_date: '2025-06-10' });
+
+    try {
+      clock.freeze(new Date('2025-06-10T22:59:59.000Z'));
+      expect(await markOverdueLoans()).toBe(0);
+      expect((await db('loans').where({ id: loanId }).first()).status).toBe('active');
+
+      clock.freeze(new Date('2025-06-10T23:00:00.000Z'));
+      expect(await markOverdueLoans()).toBe(1);
+      expect((await db('loans').where({ id: loanId }).first()).status).toBe('overdue');
+    } finally {
+      clock.unfreeze();
+    }
   });
 
   it('leaves loans that are not yet due alone', async () => {
