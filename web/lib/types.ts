@@ -47,6 +47,7 @@ export interface LoanSummary {
   status: LoanStatus;
   nextDueDate: string | null;
   disbursedAt: string;
+  fees?: { accrued: number; paid: number; outstanding: number };
 }
 
 export interface Instalment {
@@ -59,6 +60,10 @@ export interface Instalment {
   status: 'pending' | 'partially_paid' | 'paid';
   paidAt: string | null;
   overdue: boolean;
+  lateFee?: number;
+  lateFeePaid?: number;
+  interestPaid?: number;
+  principalPaid?: number;
 }
 
 export interface LoanDetail extends LoanSummary {

@@ -12,8 +12,16 @@ import type { LoanDetail } from '@/lib/types';
 
 export function RepayForm({ loan }: { loan: LoanDetail }) {
   const repay = useRepayLoan(loan.id);
-  const nextInstalment = loan.schedule.find((instalment) => instalment.status !== 'paid');
-  const suggested = nextInstalment ? nextInstalment.amount - nextInstalment.amountPaid : loan.outstanding;
+  const nextInstalment = loan.schedule.find(
+    (instalment) => instalment.status !== 'paid' || (instalment.lateFee ?? 0) > (instalment.lateFeePaid ?? 0),
+  );
+  const suggested = nextInstalment
+    ? Math.round(
+        ((nextInstalment.amount - nextInstalment.amountPaid) +
+          ((nextInstalment.lateFee ?? 0) - (nextInstalment.lateFeePaid ?? 0))) *
+          100,
+      ) / 100
+    : loan.outstanding;
   const [amount, setAmount] = useState(suggested.toFixed(2));
   const [error, setError] = useState<string>();
 
