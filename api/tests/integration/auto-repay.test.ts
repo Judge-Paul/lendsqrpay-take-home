@@ -131,6 +131,29 @@ describe('auto-repay', () => {
     expect(Number(attempts[2].amount_collected)).toBe(6_500);
   });
 
+  it('targets a later instalment when an earlier one is already paid', async () => {
+    const { borrower, loanId } = await createLoan(20_000, [10, 5, 1]);
+    const loan = await db('loans').where({ id: loanId }).first();
+    const schedule = parseSchedule(loan.schedule);
+    schedule[0] = {
+      ...schedule[0],
+      amountPaid: schedule[0].amount,
+      status: 'paid',
+      paidAt: new Date().toISOString(),
+    };
+    await db('loans')
+      .where({ id: loanId })
+      .update({ schedule: JSON.stringify(schedule), amount_paid: schedule[0].amount });
+
+    await accrueLateFees({ throughDate: '2026-03-10', skipLock: true });
+    await enable(borrower, loanId);
+    await runAutoRepay({ now: NOW });
+
+    const [attempt] = await attemptsFor(loanId);
+    expect(attempt.instalment_number).toBe(2);
+    expect(attempt.result).toBe('collected');
+  });
+
   it('keeps retrying daily at 08:00 after the due date', async () => {
     const { borrower, loanId } = await createLoan(5_000, [5, 4, 3]);
     await accrueLateFees({ throughDate: '2026-03-10', skipLock: true });

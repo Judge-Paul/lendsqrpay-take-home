@@ -205,11 +205,16 @@ async function enqueueDueAttempts(now: Date): Promise<number> {
       }
 
       const schedule = parseSchedule(row.schedule);
+      const loanFeeOutstanding = roundMoney(Number(row.fee_accrued) - Number(row.fee_paid));
+      const feeState =
+        loanFeeOutstanding > 0
+          ? deriveFeeState(await listFeeAccruals(Number(row.loan_id)), Number(row.fee_paid))
+          : null;
       const target = schedule.find(
         (instalment) =>
           instalment.dueDate <= today &&
           (roundMoney(instalment.amount - instalment.amountPaid) > 0 ||
-            Number(row.fee_accrued) > Number(row.fee_paid)),
+            (feeState !== null && feeOutstandingFor(feeState, instalment.number) > 0)),
       );
       if (!target) {
         continue;
