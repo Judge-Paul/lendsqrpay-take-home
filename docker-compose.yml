@@ -10,6 +10,7 @@ x-api-env: &api-env
   REDIS_URL: redis://redis:6379
   ADJUTOR_BASE_URL: http://adjutor-mock:4010/v2
   CORS_ORIGINS: http://localhost:3000
+  LATE_FEES_ENABLED: "true"
 
 services:
   mysql:

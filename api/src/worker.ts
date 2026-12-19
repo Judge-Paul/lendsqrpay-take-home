@@ -1,6 +1,7 @@
 import { config } from './config';
 import { db } from './db/knex';
 import { logger } from './lib/logger';
+import { accrueLateFees } from './jobs/accrue-late-fees';
 import { markOverdueLoans } from './jobs/mark-overdue-loans';
 
 async function sweep(): Promise<void> {
@@ -11,16 +12,30 @@ async function sweep(): Promise<void> {
   }
 }
 
+async function accrue(): Promise<void> {
+  try {
+    await accrueLateFees();
+  } catch (error) {
+    logger.error({ err: error }, 'late fee accrual failed');
+  }
+}
+
 async function main(): Promise<void> {
   await db.raw('SELECT 1');
-  logger.info({ intervalMs: config.jobs.overdueSweepIntervalMs }, 'worker started');
+  logger.info(
+    { intervalMs: config.jobs.overdueSweepIntervalMs, feeIntervalMs: config.fees.accrualIntervalMs },
+    'worker started',
+  );
 
   await sweep();
+  await accrue();
   const timer = setInterval(sweep, config.jobs.overdueSweepIntervalMs);
+  const feeTimer = setInterval(accrue, config.fees.accrualIntervalMs);
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'worker shutting down');
     clearInterval(timer);
+    clearInterval(feeTimer);
     await db.destroy();
     process.exit(0);
   };

@@ -28,6 +28,8 @@ const schema = z.object({
   LOAN_MAX_PRINCIPAL: z.coerce.number().positive().default(500000),
   LOAN_MAX_TENURE_MONTHS: z.coerce.number().int().positive().default(6),
   OVERDUE_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+  LATE_FEES_ENABLED: z.enum(['true', 'false']).default('false'),
+  FEE_ACCRUAL_INTERVAL_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
 });
 
 const env = schema.parse(process.env);
@@ -73,6 +75,10 @@ export const config = {
   },
   jobs: {
     overdueSweepIntervalMs: env.OVERDUE_SWEEP_INTERVAL_MS,
+  },
+  fees: {
+    enabled: env.LATE_FEES_ENABLED === 'true',
+    accrualIntervalMs: env.FEE_ACCRUAL_INTERVAL_MS,
   },
 } as const;
 

@@ -27,6 +27,9 @@ export interface LoanRow {
   status: LoanStatus;
   schedule: Instalment[] | string;
   next_due_date: string | Date | null;
+  fee_accrued: number;
+  fee_paid: number;
+  fee_accrued_through: string | Date | null;
   disbursed_at: Date;
   closed_at: Date | null;
   created_at: Date;
