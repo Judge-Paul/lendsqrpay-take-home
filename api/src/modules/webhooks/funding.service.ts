@@ -1,7 +1,8 @@
 import { db } from '../../db/knex';
 import { isPastDue } from '../../lib/dates';
 import { logger } from '../../lib/logger';
-import { roundMoney } from '../../lib/money';
+import { fromKobo, roundMoney } from '../../lib/money';
+import { loadFeeState } from '../fees/fee.repository';
 import { parseSchedule } from '../loans/loan.presenter';
 import type { LoanRow } from '../loans/loan.types';
 import { settleLoan } from '../repayments/repayment.service';
@@ -63,10 +64,18 @@ export async function processFundingEvent(payload: FundingWebhookPayload): Promi
     }
 
     const funded = await lockWalletById(wallet.id, trx);
+    const feeState = await loadFeeState(overdueLoan, trx);
     const arrears = roundMoney(
       parseSchedule(overdueLoan.schedule)
-        .filter((instalment) => instalment.status !== 'paid' && isPastDue(instalment.dueDate))
-        .reduce((total, instalment) => total + (instalment.amount - instalment.amountPaid), 0),
+        .filter((instalment) => isPastDue(instalment.dueDate))
+        .reduce((total, instalment) => {
+          const principalAndInterest = instalment.status === 'paid' ? 0 : instalment.amount - instalment.amountPaid;
+          const fee = fromKobo(
+            (feeState.accruedByInstalment.get(instalment.number) ?? 0) -
+              (feeState.paidByInstalment.get(instalment.number) ?? 0),
+          );
+          return total + Math.max(0, principalAndInterest) + Math.max(0, fee);
+        }, 0),
     );
     const collectable = roundMoney(Math.min(funded?.balance ?? 0, arrears));
     if (!funded || collectable <= 0) {

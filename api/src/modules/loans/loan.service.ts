@@ -2,6 +2,7 @@ import { config } from '../../config';
 import { db } from '../../db/knex';
 import { checkKarma } from '../../integrations/adjutor/karma.client';
 import { BusinessRuleError, ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors';
+import { loadFeeState } from '../fees/fee.repository';
 import { generateReference } from '../../lib/ids';
 import { roundMoney } from '../../lib/money';
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -23,7 +24,7 @@ export async function getLoan(user: AuthenticatedUser, loanId: number) {
   if (!loan) {
     throw new NotFoundError('Loan');
   }
-  return presentLoanDetail(loan);
+  return presentLoanDetail(loan, await loadFeeState(loan));
 }
 
 export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanInput) {

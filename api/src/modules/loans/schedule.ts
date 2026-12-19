@@ -98,3 +98,70 @@ export function allocateRepayment(
 export function nextDueDate(schedule: Instalment[]): string | null {
   return schedule.find((instalment) => instalment.status !== 'paid')?.dueDate ?? null;
 }
+
+export interface FeeAwareAllocation {
+  schedule: Instalment[];
+  allocated: number;
+  feeAllocated: number;
+  interestAllocated: number;
+  principalAllocated: number;
+}
+
+export function allocateRepaymentWithFees(
+  schedule: Instalment[],
+  amount: number,
+  paidAt: Date,
+  feeOutstandingByInstalment: ReadonlyMap<number, number>,
+): FeeAwareAllocation {
+  let remainingKobo = toKobo(amount);
+  let feeKobo = 0;
+  let interestKobo = 0;
+  let principalKobo = 0;
+
+  const updated = schedule.map((instalment) => {
+    if (remainingKobo <= 0) {
+      return instalment;
+    }
+
+    const amountKobo = toKobo(instalment.amount);
+    const paidKobo = toKobo(instalment.amountPaid);
+    const interestKoboTotal = toKobo(instalment.interest);
+    const principalKoboTotal = toKobo(instalment.principal);
+    const interestPaid = Math.min(paidKobo, interestKoboTotal);
+    const principalPaid = Math.min(principalKoboTotal, Math.max(0, paidKobo - interestKoboTotal));
+    const feeDueKobo = Math.max(0, toKobo(feeOutstandingByInstalment.get(instalment.number) ?? 0));
+
+    const feePayKobo = Math.min(feeDueKobo, remainingKobo);
+    remainingKobo -= feePayKobo;
+    feeKobo += feePayKobo;
+
+    const interestPayKobo = Math.min(interestKoboTotal - interestPaid, remainingKobo);
+    remainingKobo -= interestPayKobo;
+    interestKobo += interestPayKobo;
+
+    const principalPayKobo = Math.min(principalKoboTotal - principalPaid, remainingKobo);
+    remainingKobo -= principalPayKobo;
+    principalKobo += principalPayKobo;
+
+    const paidAfterKobo = paidKobo + interestPayKobo + principalPayKobo;
+    if (paidAfterKobo === paidKobo) {
+      return instalment;
+    }
+
+    const fullyPaid = paidAfterKobo >= amountKobo;
+    return {
+      ...instalment,
+      amountPaid: fromKobo(paidAfterKobo),
+      status: fullyPaid ? ('paid' as const) : ('partially_paid' as const),
+      paidAt: fullyPaid ? paidAt.toISOString() : instalment.paidAt,
+    };
+  });
+
+  return {
+    schedule: updated,
+    allocated: fromKobo(feeKobo + interestKobo + principalKobo),
+    feeAllocated: fromKobo(feeKobo),
+    interestAllocated: fromKobo(interestKobo),
+    principalAllocated: fromKobo(principalKobo),
+  };
+}
