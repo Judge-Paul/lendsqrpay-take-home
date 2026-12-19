@@ -12,6 +12,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 export function usePushNotifications() {
   const [supported, setSupported] = useState(false);
+  const [configured, setConfigured] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +27,10 @@ export function usePushNotifications() {
     if (!available) {
       return;
     }
+    api
+      .get<{ data: { publicKey: string | null } }>('/notifications/push/key')
+      .then(({ data }) => setConfigured(Boolean(data.publicKey)))
+      .catch(() => setConfigured(false));
     navigator.serviceWorker
       .getRegistration()
       .then(async (registration) => {
@@ -81,5 +86,5 @@ export function usePushNotifications() {
     }
   }, []);
 
-  return { supported, subscribed, pending, error, enable, disable };
+  return { supported: supported && configured, subscribed, pending, error, enable, disable };
 }
