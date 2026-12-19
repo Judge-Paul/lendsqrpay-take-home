@@ -6,7 +6,10 @@ export const SESSION_COOKIE = 'lp_session';
 export const USER_COOKIE = 'lp_user';
 const MAX_AGE_SECONDS = 12 * 60 * 60;
 
-export const API_URL = process.env.API_URL ?? 'http://localhost:4000';
+const DEFAULT_PRODUCTION_API_URL = 'https://lendsqrpay-api-tvdo.onrender.com';
+
+export const API_URL =
+  process.env.API_URL ?? (process.env.NODE_ENV === 'production' ? DEFAULT_PRODUCTION_API_URL : 'http://localhost:4000');
 
 export async function readSession(): Promise<{ token: string; user: SessionUser } | null> {
   const store = await cookies();
