@@ -6,6 +6,8 @@ import { use } from 'react';
 import { Skeleton } from '@/components/atoms/skeleton';
 import { ErrorState } from '@/components/molecules/error-state';
 import { PageHeader } from '@/components/molecules/page-header';
+import { AutoRepayCard } from '@/components/organisms/auto-repay-card';
+import { AutoRepayTimeline } from '@/components/organisms/auto-repay-timeline';
 import { LoanOverview } from '@/components/organisms/loan-overview';
 import { RepayForm } from '@/components/organisms/repay-form';
 import { RepaymentSchedule } from '@/components/organisms/repayment-schedule';
@@ -34,8 +36,12 @@ export default function LoanDetailPage({ params }: { params: Promise<{ id: strin
         <>
           <PageHeader title={`${formatNaira(loan.principal)} loan`} description={`Total to repay ${formatNaira(loan.totalRepayable)}`} />
           <LoanOverview loan={loan} />
+          {loan.status !== 'closed' ? <AutoRepayCard loanId={loan.id} /> : null}
           <div className="grid items-start gap-8 lg:grid-cols-[1fr_340px]">
-            <RepaymentSchedule schedule={loan.schedule} />
+            <div className="grid gap-8">
+              <RepaymentSchedule schedule={loan.schedule} />
+              <AutoRepayTimeline loanId={loan.id} />
+            </div>
             {loan.status !== 'closed' ? <RepayForm key={loan.id} loan={loan} /> : null}
           </div>
         </>

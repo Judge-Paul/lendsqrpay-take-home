@@ -9,9 +9,10 @@ interface NavLinkProps {
   href: string;
   label: string;
   icon: LucideIcon;
+  badge?: number;
 }
 
-export function NavLink({ href, label, icon: Icon }: NavLinkProps) {
+export function NavLink({ href, label, icon: Icon, badge }: NavLinkProps) {
   const pathname = usePathname();
   const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
 
@@ -26,6 +27,11 @@ export function NavLink({ href, label, icon: Icon }: NavLinkProps) {
     >
       <Icon className={cn('size-[18px]', active && 'text-brand')} />
       {label}
+      {badge ? (
+        <span className="ml-auto rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-semibold text-brand-foreground">
+          {badge > 9 ? '9+' : badge}
+        </span>
+      ) : null}
     </Link>
   );
 }

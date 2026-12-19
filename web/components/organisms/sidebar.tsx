@@ -1,9 +1,10 @@
 'use client';
 
-import { ArrowLeftRight, HandCoins, Home, LogOut } from 'lucide-react';
+import { ArrowLeftRight, Bell, HandCoins, Home, LogOut } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/atoms/avatar';
 import { Logo } from '@/components/atoms/logo';
 import { NavLink } from '@/components/molecules/nav-link';
+import { useUnreadCount } from '@/hooks/use-notifications';
 import { useSession, useSignOut } from '@/hooks/use-session';
 import { initials } from '@/lib/format';
 
@@ -11,10 +12,12 @@ const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
   { href: '/transfers', label: 'Send money', icon: ArrowLeftRight },
   { href: '/loans', label: 'Loans', icon: HandCoins },
+  { href: '/notifications', label: 'Notifications', icon: Bell },
 ];
 
 export function Sidebar() {
   const { data: user } = useSession();
+  const { data: unread } = useUnreadCount();
   const signOut = useSignOut();
   const name = user ? `${user.firstName} ${user.lastName}` : '';
 
@@ -25,7 +28,7 @@ export function Sidebar() {
       </div>
       <nav aria-label="Main" className="flex flex-col gap-1">
         {NAV_ITEMS.map((item) => (
-          <NavLink key={item.href} {...item} />
+          <NavLink key={item.href} {...item} badge={item.href === '/notifications' ? unread : undefined} />
         ))}
       </nav>
       <div className="mt-auto flex items-center gap-3 rounded-xl px-3 py-2">

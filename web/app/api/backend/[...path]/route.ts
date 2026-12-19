@@ -41,4 +41,4 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   return new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
 }
 
-export { forward as GET, forward as POST, forward as PATCH, forward as DELETE };
+export { forward as GET, forward as POST, forward as PUT, forward as PATCH, forward as DELETE };

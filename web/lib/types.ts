@@ -87,3 +87,29 @@ export interface TransferReceipt {
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown; requestId?: string };
 }
+
+export interface AutoRepaySettings {
+  enabled: boolean;
+  nextAttempt: { at: string; amount: number } | null;
+}
+
+export type AutoRepayResult = 'collected' | 'partial' | 'nothing_collected' | 'failed';
+
+export interface AutoRepayAttempt {
+  id: number;
+  scheduledAt: string;
+  amountAttempted: number;
+  amountCollected: number;
+  result: AutoRepayResult;
+  reason: string | null;
+}
+
+export interface AppNotification {
+  id: number;
+  type: string;
+  title: string;
+  body: string;
+  data: { url?: string; loanId?: number; attemptId?: number } | null;
+  readAt: string | null;
+  createdAt: string;
+}
