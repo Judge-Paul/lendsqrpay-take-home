@@ -30,6 +30,12 @@ const schema = z.object({
   OVERDUE_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   LATE_FEES_ENABLED: z.enum(['true', 'false']).default('false'),
   FEE_ACCRUAL_INTERVAL_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
+  AUTO_REPAY_ENABLED: z.enum(['true', 'false']).default('false'),
+  AUTO_REPAY_TICK_INTERVAL_MS: z.coerce.number().int().positive().default(30 * 1000),
+  AUTO_REPAY_CONCURRENCY: z.coerce.number().int().positive().default(8),
+  WEB_PUSH_VAPID_PUBLIC_KEY: z.string().default(''),
+  WEB_PUSH_VAPID_PRIVATE_KEY: z.string().default(''),
+  WEB_PUSH_VAPID_SUBJECT: z.string().default('mailto:ops@lendsqrpay.test'),
 });
 
 const env = schema.parse(process.env);
@@ -79,6 +85,17 @@ export const config = {
   fees: {
     enabled: env.LATE_FEES_ENABLED === 'true',
     accrualIntervalMs: env.FEE_ACCRUAL_INTERVAL_MS,
+  },
+  autoRepay: {
+    enabled: env.AUTO_REPAY_ENABLED === 'true',
+    tickIntervalMs: env.AUTO_REPAY_TICK_INTERVAL_MS,
+    concurrency: env.AUTO_REPAY_CONCURRENCY,
+  },
+  webPush: {
+    publicKey: env.WEB_PUSH_VAPID_PUBLIC_KEY,
+    privateKey: env.WEB_PUSH_VAPID_PRIVATE_KEY,
+    subject: env.WEB_PUSH_VAPID_SUBJECT,
+    enabled: env.WEB_PUSH_VAPID_PUBLIC_KEY !== '' && env.WEB_PUSH_VAPID_PRIVATE_KEY !== '',
   },
 } as const;
 

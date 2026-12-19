@@ -11,6 +11,7 @@ x-api-env: &api-env
   ADJUTOR_BASE_URL: http://adjutor-mock:4010/v2
   CORS_ORIGINS: http://localhost:3000
   LATE_FEES_ENABLED: "true"
+  AUTO_REPAY_ENABLED: "true"
 
 services:
   mysql:

@@ -18,13 +18,20 @@ import { lockWalletById, setWalletBalance, type WalletRow } from '../wallets/wal
 
 export type RepaymentSource = 'manual' | 'auto_collect';
 
+export interface SettlementResult {
+  reference: string;
+  feeAllocated: number;
+  interestAllocated: number;
+  principalAllocated: number;
+}
+
 export async function settleLoan(
   trx: Knex.Transaction,
   loan: LoanRow,
   wallet: WalletRow,
   amount: number,
   source: RepaymentSource,
-): Promise<string> {
+): Promise<SettlementResult> {
   const paidAt = clock.now();
   const schedule = parseSchedule(loan.schedule);
   const feeState = await loadFeeState(loan, trx);
@@ -81,13 +88,18 @@ export async function settleLoan(
       closed_at: fullyRepaid ? paidAt : null,
     });
 
-  return reference;
+  return {
+    reference,
+    feeAllocated: allocation.feeAllocated,
+    interestAllocated: allocation.interestAllocated,
+    principalAllocated: allocation.principalAllocated,
+  };
 }
 
 export async function repayLoan(user: AuthenticatedUser, loanId: number, input: RepaymentInput) {
   await ensureFeesCurrent(loanId);
 
-  const reference = await db.transaction(
+  const settlement = await db.transaction(
     async (trx) => {
       const wallet = await lockWalletById(user.walletId, trx);
       if (!wallet) {
@@ -118,5 +130,5 @@ export async function repayLoan(user: AuthenticatedUser, loanId: number, input: 
     { isolationLevel: 'read committed' },
   );
 
-  return { reference, amount: input.amount, loan: await getLoan(user, loanId) };
+  return { reference: settlement.reference, amount: input.amount, loan: await getLoan(user, loanId) };
 }

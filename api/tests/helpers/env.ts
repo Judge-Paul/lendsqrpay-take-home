@@ -7,3 +7,4 @@ process.env.REDIS_URL = redisUrl.toString();
 process.env.JWT_SECRET = process.env.JWT_SECRET ?? 'test-secret';
 process.env.ADJUTOR_BASE_URL = 'http://adjutor.test/v2';
 process.env.LATE_FEES_ENABLED = 'true';
+process.env.AUTO_REPAY_ENABLED = 'true';
