@@ -2,6 +2,7 @@ import { config } from './config';
 import { db } from './db/knex';
 import { logger } from './lib/logger';
 import { runAutoRepay } from './modules/auto-repay/auto-repay.service';
+import { dispatchNotificationOutbox } from './modules/notifications/notification.dispatcher';
 import { accrueLateFees } from './jobs/accrue-late-fees';
 import { markOverdueLoans } from './jobs/mark-overdue-loans';
 
@@ -37,6 +38,22 @@ async function autoRepay(): Promise<void> {
   }
 }
 
+let dispatchRunning = false;
+
+async function dispatchNotifications(): Promise<void> {
+  if (dispatchRunning) {
+    return;
+  }
+  dispatchRunning = true;
+  try {
+    await dispatchNotificationOutbox();
+  } catch (error) {
+    logger.error({ err: error }, 'notification dispatch failed');
+  } finally {
+    dispatchRunning = false;
+  }
+}
+
 async function main(): Promise<void> {
   await db.raw('SELECT 1');
   logger.info(
@@ -50,13 +67,15 @@ async function main(): Promise<void> {
   const timer = setInterval(sweep, config.jobs.overdueSweepIntervalMs);
   const feeTimer = setInterval(accrue, config.fees.accrualIntervalMs);
   const autoRepayTimer = setInterval(() => void autoRepay(), config.autoRepay.tickIntervalMs);
+  const dispatchTimer = setInterval(() => void dispatchNotifications(), config.webPush.dispatchIntervalMs);
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'worker shutting down');
     clearInterval(timer);
     clearInterval(feeTimer);
     clearInterval(autoRepayTimer);
-    while (autoRepayRunning) {
+    clearInterval(dispatchTimer);
+    while (autoRepayRunning || dispatchRunning) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     await db.destroy();

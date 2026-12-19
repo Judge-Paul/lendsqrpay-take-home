@@ -36,6 +36,7 @@ const schema = z.object({
   WEB_PUSH_VAPID_PUBLIC_KEY: z.string().default(''),
   WEB_PUSH_VAPID_PRIVATE_KEY: z.string().default(''),
   WEB_PUSH_VAPID_SUBJECT: z.string().default('mailto:ops@lendsqrpay.test'),
+  NOTIFICATION_DISPATCH_INTERVAL_MS: z.coerce.number().int().positive().default(30 * 1000),
 });
 
 const env = schema.parse(process.env);
@@ -96,6 +97,7 @@ export const config = {
     privateKey: env.WEB_PUSH_VAPID_PRIVATE_KEY,
     subject: env.WEB_PUSH_VAPID_SUBJECT,
     enabled: env.WEB_PUSH_VAPID_PUBLIC_KEY !== '' && env.WEB_PUSH_VAPID_PRIVATE_KEY !== '',
+    dispatchIntervalMs: env.NOTIFICATION_DISPATCH_INTERVAL_MS,
   },
 } as const;
 

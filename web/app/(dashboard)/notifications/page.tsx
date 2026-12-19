@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/atoms/skeleton';
 import { EmptyState } from '@/components/molecules/empty-state';
 import { ErrorState } from '@/components/molecules/error-state';
 import { PageHeader } from '@/components/molecules/page-header';
+import { PushToggle } from '@/components/molecules/push-toggle';
 import {
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
@@ -34,6 +35,8 @@ export default function NotificationsPage() {
           ) : undefined
         }
       />
+
+      <PushToggle />
 
       <section className="rounded-2xl border">
         {notifications.isPending ? (
