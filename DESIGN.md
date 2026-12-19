@@ -29,3 +29,24 @@ Per-fee settlement evidence (a narrow `fee_settlements` table can be added later
 ## How finance audits a fee
 
 Every fee is one immutable `loan_fee_accruals` row: `business_date` is the Lagos day, `instalment_number` ties it to a schedule instalment and hence a due date, `fee_kind` and `rule_version` identify the rule, `policy_params` is the exact resolved policy, and `basis_amount`, `fee_accrued_before`, `loan_fee_accrued_before`, `fee_raw`, `cap_amount` and `fee_amount` are the full input/output tuple, with `input_hash` detecting any rewrite. Finance can select all rows for a loan reference, replay the pure rule from the stored snapshot to reproduce `fee_amount`, and join fee payments through `repayments.fee_amount` and its reference to the single wallet ledger debit; the daily control totals are the two reconciliation sums above.
+
+---
+
+# Part C - Auto-repay
+
+Auto-repay collects the oldest due, uncleared instalment (principal, interest and that instalment's unpaid late fees) from the borrower's wallet at 08:00 Africa/Lagos, retries at 14:00 and 20:00 on the due date and then daily at 08:00 until the instalment clears. A per-loan toggle controls it, every attempt is listed in a timeline, and each attempt produces an in-app notification (with optional browser push).
+
+## Exactly-once collection
+
+An attempt has a deterministic identity: `UNIQUE (loan_id, instalment_number, scheduled_for)` in `auto_repay_attempts`, where `scheduled_for` is the Lagos slot instant (08:00/14:00/20:00 or the daily 08:00) converted to UTC. The attempt row is inserted by the scheduler and claimed by a worker with `SELECT ... FOR UPDATE SKIP LOCKED` **inside the same transaction that moves the money**. That transaction:
+
+1. locks the settings row (toggle linearization), the wallet row, then the loan row - the same wallet→loan order used by manual repayments and the funding webhook;
+2. re-reads the schedule and fee state under those locks and recomputes the amount due;
+3. calls `settleLoan`, the single repayment choke point, so the wallet debit, ledger entry, repayment row and schedule update commit together;
+4. writes the attempt's terminal result and the notification in the same transaction.
+
+There is no lease, owner or fencing token, and therefore no stale-claim window: the row lock held by the live transaction is the claim, and a crashed worker's transaction rolls back, leaving the attempt pending for the next worker. Two workers racing on one instalment cannot both settle - one holds the attempt row, the other is skipped by `SKIP LOCKED`, and the unique key is a second guarantee. A manual repayment racing an attempt is serialized by the wallet row lock; the loser re-reads the loan under the lock and can only collect what remains, with `settleLoan`'s allocation cap preventing overpayment. The test suite covers the two-worker race, a manual repayment during an attempt, a crash injected between the wallet debit and the loan allocation (full rollback, then one successful retry), and a run that straddles Lagos midnight (slot and business day captured once).
+
+## One thing to change before 40,000 borrowers
+
+Replace the `loans.schedule` JSON column with a normalized `loan_instalments` table (stable instalment id, due date, principal/interest/paid components, indexed by due date). Every attempt currently parses and rewrites the whole schedule document, and due-instalment selection has to scan loans; a normalized table makes the 08:00 run an indexed range scan with short row updates, and it removes the positional `instalment_number` identity risk. Everything else scales by adding workers.
