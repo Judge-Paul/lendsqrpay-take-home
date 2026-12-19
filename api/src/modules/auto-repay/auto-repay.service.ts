@@ -51,10 +51,6 @@ async function requireOwnedLoan(user: AuthenticatedUser, loanId: number): Promis
 }
 
 async function buildSettingsView(loan: LoanRow, enabled: boolean): Promise<AutoRepaySettingsView> {
-  if (!enabled) {
-    return { enabled, nextAttempt: null };
-  }
-
   const now = clock.now();
   const today = toBusinessDateString(now);
   const schedule = parseSchedule(loan.schedule);

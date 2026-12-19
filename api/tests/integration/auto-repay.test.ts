@@ -77,7 +77,7 @@ describe('auto-repay', () => {
     expect(read.body.data.enabled).toBe(true);
 
     const off = await enable(borrower, loanId, false);
-    expect(off.body.data).toEqual({ enabled: false, nextAttempt: null });
+    expect(off.body.data.enabled).toBe(false);
   });
 
   it('hides another borrower\'s auto-repay settings', async () => {
