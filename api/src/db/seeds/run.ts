@@ -11,6 +11,7 @@ const TABLES = [
   'idempotency_key_duplicates',
   'idempotency_keys',
   'funding_events',
+  'loan_fee_accruals',
   'repayments',
   'transfers',
   'ledger_entries',
