@@ -1,0 +1,33 @@
+{
+  "measuredAt": "2026-12-18",
+  "environment": {
+    "host": "laptop",
+    "cpu": "Intel(R) Core(TM) i5-8350U CPU @ 1.70GHz (4 cores / 8 threads)",
+    "memory": "23 GiB",
+    "database": "MySQL 8.4 in Docker on the same machine",
+    "command": "docker compose exec -e AUTO_REPAY_ENABLED=true api npx tsx scripts/bench-auto-repay.ts",
+    "notes": "20,000 due instalments across 20,000 loans with funded wallets and late fees already current; two concurrent runAutoRepay workers with concurrency 8 each."
+  },
+  "instalments": 20000,
+  "workers": 2,
+  "concurrencyPerWorker": 8,
+  "elapsedMs": 134677,
+  "attemptsPerSecond": 149,
+  "within15Minutes": true,
+  "runs": [
+    { "enqueued": 7871, "collected": 10006 },
+    { "enqueued": 12129, "collected": 9994 }
+  ],
+  "checks": {
+    "attempts": 20000,
+    "expectedAttempts": 20000,
+    "collected": 230000000,
+    "attempted": 230000000,
+    "byResult": { "collected": 20000 },
+    "repayments": 230000000,
+    "ledgerDebits": 230000000,
+    "walletTotal": 770000000,
+    "expectedWalletTotal": 770000000,
+    "duplicateKeys": 0
+  }
+}

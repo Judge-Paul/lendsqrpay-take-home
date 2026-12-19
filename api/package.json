@@ -23,7 +23,8 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "job": "tsx src/jobs/run.ts",
-    "job:prod": "node dist/jobs/run.js"
+    "job:prod": "node dist/jobs/run.js",
+    "bench:auto-repay": "tsx scripts/bench-auto-repay.ts"
   },
   "dependencies": {
     "axios": "^1.13.2",
