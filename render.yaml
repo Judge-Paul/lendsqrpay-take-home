@@ -1,0 +1,95 @@
+# Render Blueprint for LendsqrPay.
+
+services:
+  - type: web
+    name: adjutor-mock
+    runtime: node
+    rootDir: tools/adjutor-mock
+    plan: free
+    region: frankfurt
+    startCommand: node server.mjs
+    autoDeploy: true
+
+  - type: web
+    name: lendsqrpay-api
+    runtime: node
+    rootDir: api
+    plan: starter
+    region: frankfurt
+    numInstances: 2
+    healthCheckPath: /health/ready
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/server.js
+    preDeployCommand: node dist/db/migrate.js latest
+    autoDeploy: true
+    envVars:
+      - fromGroup: lendsqrpay-api-env
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: lendsqrpay-redis
+          property: connectionString
+
+  - type: worker
+    name: lendsqrpay-worker
+    runtime: node
+    rootDir: api
+    plan: starter
+    region: frankfurt
+    numInstances: 2
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node dist/worker.js
+    autoDeploy: true
+    envVars:
+      - fromGroup: lendsqrpay-api-env
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: lendsqrpay-redis
+          property: connectionString
+
+  - type: redis
+    name: lendsqrpay-redis
+    plan: free
+    region: frankfurt
+    ipAllowList: []
+
+envVarGroups:
+  - name: lendsqrpay-api-env
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Aiven MySQL
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_SSL_CA
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Upstream blacklist API (the mock service, with /v2 suffix)
+      - key: ADJUTOR_BASE_URL
+        sync: false
+      - key: ADJUTOR_API_KEY
+        sync: false
+      - key: PROVIDER_WEBHOOK_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: LATE_FEES_ENABLED
+        value: "true"
+      - key: AUTO_REPAY_ENABLED
+        value: "true"
+      - key: WEB_PUSH_VAPID_PUBLIC_KEY
+        sync: false
+      - key: WEB_PUSH_VAPID_PRIVATE_KEY
+        sync: false
+      - key: WEB_PUSH_VAPID_SUBJECT
+        sync: false
