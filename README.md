@@ -94,6 +94,8 @@ api/src
 
 Money is stored as `DECIMAL(18,2)` naira. `ledger_entries` is the record of every movement of money; each wallet's balance should always equal the sum of its ledger entries. A loan's repayment schedule lives in the `loans.schedule` JSON column.
 
+Late fees are tracked separately from that schedule. `loan_fee_accruals` is an append-only, one-row-per-loan/instalment/Lagos-day ledger; `loans.fee_accrued`, `loans.fee_paid` and `loans.fee_accrued_through` summarise it and track the accrual cursor. `npm run job -- accrue-late-fees` brings fees up to date as of the clock, and the worker runs it on a schedule. The schedule JSON stays principal-and-interest only, so older API versions can keep reading and writing it.
+
 ### Web
 
 The dashboard follows atomic design:
@@ -143,8 +145,8 @@ All endpoints except `/auth/*`, `/health/*` and `/webhooks/*` need `Authorizatio
 | `POST` | `/wallet/transfers` | Requires an `Idempotency-Key` header |
 | `GET` | `/loans` | The borrower's loans |
 | `POST` | `/loans` | `{ principal, tenureMonths }`; disburses into the wallet |
-| `GET` | `/loans/:id` | Loan with its repayment schedule |
-| `POST` | `/loans/:id/repayments` | `{ amount }`; debits the wallet |
+| `GET` | `/loans/:id` | Loan with its repayment schedule, late fees and paid components |
+| `POST` | `/loans/:id/repayments` | `{ amount }`; settles fees, then interest, then principal; debits the wallet |
 | `POST` | `/webhooks/funding` | Called by the collections provider when a wallet is funded |
 | `GET` | `/health/live`, `/health/ready` | Probes |
 
